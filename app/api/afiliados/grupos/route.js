@@ -19,12 +19,14 @@ function normalizarGrupos(raw) {
     .filter((item) => item.jid.includes("@g.us"));
 }
 
-export async function GET() {
+export async function GET(request) {
   if (!evolutionConfigurado()) {
     return NextResponse.json({ error: "Evolution não configurada", grupos: [] }, { status: 503 });
   }
   try {
-    const raw = await listarGruposWhatsapp("afiliados");
+    const { searchParams } = new URL(request.url);
+    const conta = searchParams.get("conta") || "afiliados";
+    const raw = await listarGruposWhatsapp(conta);
     return NextResponse.json({ ok: true, grupos: normalizarGrupos(raw) });
   } catch (error) {
     return NextResponse.json(

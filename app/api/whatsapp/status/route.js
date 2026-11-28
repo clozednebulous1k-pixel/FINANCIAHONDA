@@ -17,7 +17,7 @@ const WEBHOOK_URL =
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const raw = searchParams.get("conta");
-  const conta = raw === "afiliados" || raw === "agencia" ? raw : "honda";
+  const conta = raw && (raw.startsWith("afiliados") || raw === "agencia") ? raw : "honda";
   const cfg = contaWhatsapp(conta);
 
   if (!evolutionConfigurado()) {

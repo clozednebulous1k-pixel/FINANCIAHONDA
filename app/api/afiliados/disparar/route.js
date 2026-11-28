@@ -28,6 +28,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
+  const conta = String(body?.conta || "afiliados").trim();
   const destinos = destinosDoGrupo(body?.grupo);
   const produto = Array.isArray(body?.produtos) ? body.produtos[0] : body?.produto;
   const extra = textoSeguro(body?.texto, 120);
@@ -51,7 +52,7 @@ export async function POST(request) {
       const envio = await enviarOfertaGrupo(
         destino,
         { texto, imagem },
-        "afiliados",
+        conta,
       );
       ok += 1;
       if (!envio.foto) erros.push("texto sem foto");

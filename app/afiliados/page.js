@@ -38,7 +38,11 @@ export default function AfiliadosPage() {
   const router = useRouter();
   const { user, loading, logout, pronto } = useAuth();
   const [menu, setMenu] = useState("ofertas");
-  const [waConectado, setWaConectado] = useState(false);
+  const [instanciasAfiliados, setInstanciasAfiliados] = useState(["afiliados", "afiliados-2"]);
+  const [instanciaAtiva, setInstanciaAtiva] = useState("afiliados");
+  const [waStatusPorInstancia, setWaStatusPorInstancia] = useState({});
+  const [novaInstanciaNome, setNovaInstanciaNome] = useState("");
+  const waConectado = Boolean(waStatusPorInstancia[instanciaAtiva]);
   const [erro, setErro] = useState("");
   const [grupos, setGrupos] = useState([]);
   const [config, setConfig] = useState({
@@ -123,15 +127,79 @@ export default function AfiliadosPage() {
   }, [user]);
 
   useEffect(() => {
+    try {
+      const salvas = JSON.parse(window.localStorage.getItem("afiliados_instancias") || "[]");
+      if (Array.isArray(salvas) && salvas.length > 0) {
+        setInstanciasAfiliados(salvas);
+      }
+      const ativa = window.localStorage.getItem("afiliados_instancia_ativa");
+      if (ativa) setInstanciaAtiva(ativa);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  function adicionarInstancia(e) {
+    e?.preventDefault?.();
+    const limpo = novaInstanciaNome.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    if (!limpo) return;
+    const nomeFinal = limpo.startsWith("afiliados") ? limpo : `afiliados-${limpo}`;
+    if (instanciasAfiliados.includes(nomeFinal)) {
+      setErro("Essa conta já existe.");
+      return;
+    }
+    const novas = [...instanciasAfiliados, nomeFinal];
+    setInstanciasAfiliados(novas);
+    setInstanciaAtiva(nomeFinal);
+    setNovaInstanciaNome("");
+    try {
+      window.localStorage.setItem("afiliados_instancias", JSON.stringify(novas));
+      window.localStorage.setItem("afiliados_instancia_ativa", nomeFinal);
+    } catch {}
+  }
+
+  function removerInstancia(nome) {
+    if (instanciasAfiliados.length <= 1) {
+      alert("Mantenha ao menos uma conexão configurada.");
+      return;
+    }
+    if (!window.confirm(`Remover a conexão ${nome}?`)) return;
+    const novas = instanciasAfiliados.filter((i) => i !== nome);
+    setInstanciasAfiliados(novas);
+    const proxAtiva = novas.includes(instanciaAtiva) ? instanciaAtiva : novas[0];
+    setInstanciaAtiva(proxAtiva);
+    try {
+      window.localStorage.setItem("afiliados_instancias", JSON.stringify(novas));
+      window.localStorage.setItem("afiliados_instancia_ativa", proxAtiva);
+    } catch {}
+  }
+
+  function selecionarInstancia(nome) {
+    setInstanciaAtiva(nome);
+    try {
+      window.localStorage.setItem("afiliados_instancia_ativa", nome);
+    } catch {}
+  }
+
+  useEffect(() => {
     if (!user) return undefined;
     let ativo = true;
     async function checarWa() {
-      try {
-        const res = await fetch("/api/whatsapp/status?conta=afiliados", { cache: "no-store" });
-        const data = await res.json();
-        if (ativo) setWaConectado(Boolean(data.connected));
-      } catch {
-        if (ativo) setWaConectado(false);
+      for (const inst of instanciasAfiliados) {
+        try {
+          const res = await fetch(`/api/whatsapp/status?conta=${encodeURIComponent(inst)}`, { cache: "no-store" });
+          const data = await res.json();
+          if (ativo) {
+            setWaStatusPorInstancia((prev) => ({
+              ...prev,
+              [inst]: Boolean(data.connected),
+            }));
+          }
+        } catch {
+          if (ativo) {
+            setWaStatusPorInstancia((prev) => ({ ...prev, [inst]: false }));
+          }
+        }
       }
     }
     checarWa();
@@ -140,7 +208,7 @@ export default function AfiliadosPage() {
       ativo = false;
       clearInterval(timer);
     };
-  }, [user]);
+  }, [user, instanciasAfiliados]);
 
   useEffect(() => {
     if (!user || !config.autoAtivo) return undefined;
@@ -251,7 +319,7 @@ export default function AfiliadosPage() {
     setSyncGrupos(true);
     setErro("");
     try {
-      const res = await fetch("/api/afiliados/grupos");
+      const res = await fetch(`/api/afiliados/grupos?conta=${encodeURIComponent(instanciaAtiva)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Falha ao ler grupos");
       const existentes = new Set(grupos.map((g) => g.jid).filter(Boolean));
@@ -308,7 +376,7 @@ export default function AfiliadosPage() {
       return;
     }
     if (!waConectado) {
-      setErro("WhatsApp desconectado. Vá em Conexão e leia o QR com o 11 92900-9134.");
+      setErro(`WhatsApp (${instanciaAtiva}) desconectado. Vá em Conexão e leia o QR.`);
       setMenu("conexao");
       return;
     }
@@ -336,6 +404,7 @@ export default function AfiliadosPage() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
+              conta: instanciaAtiva,
               grupo,
               produtos: produto ? [produto] : [],
               texto: textoExtra,
@@ -385,7 +454,7 @@ export default function AfiliadosPage() {
       await salvarConfigAfiliados(proximo);
       if (patch.autoAtivo) {
         setProgresso("Robô automático ligado. Ele busca e posta sozinho, com pausa anti-ban.");
-        fetch("/api/afiliados/auto", { method: "POST", cache: "no-store" }).catch(() => {});
+        fetch("/api/afiliados/auto", { method: "POST", cache: "no-store" }).catch(() => { });
       } else if (patch.autoAtivo === false) {
         setProgresso("Robô automático desligado.");
       }
@@ -411,7 +480,7 @@ export default function AfiliadosPage() {
             <strong>CRM Afiliados</strong>
             <small>
               {config.autoAtivo ? "Auto on · " : ""}
-              {waConectado ? "11 92900-9134 on" : "11 92900-9134 off"}
+              {instanciaAtiva} {waConectado ? "● ON" : "○ OFF"}
             </small>
           </div>
         </div>
@@ -758,10 +827,94 @@ export default function AfiliadosPage() {
         {menu === "conexao" ? (
           <section className="crm-pane">
             <div className="crm-pane-top">
-              <h1>Conexão WhatsApp</h1>
-              <p>Este CRM usa o seu celular <strong>11 92900-9134</strong>. O CRM Yamaha continua no 11 94753-9917.</p>
+              <h1>Conexões WhatsApp Afiliados</h1>
+              <p>Conecte quantos números quiser para rodar no CRM de afiliados. Alterne entre as conexões para importar grupos e disparar.</p>
             </div>
-            <WhatsappStatus conta="afiliados" onConnected={setWaConectado} />
+
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px", alignItems: "center" }}>
+              {instanciasAfiliados.map((inst, idx) => {
+                const isOnline = Boolean(waStatusPorInstancia[inst]);
+                const isAtiva = inst === instanciaAtiva;
+                return (
+                  <div
+                    key={inst}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      background: isAtiva ? "rgba(0, 168, 132, 0.2)" : "rgba(255, 255, 255, 0.05)",
+                      border: isAtiva ? "2px solid #00a884" : "1px solid rgba(255, 255, 255, 0.15)",
+                      padding: "8px 12px",
+                      borderRadius: "10px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => selecionarInstancia(inst)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "inherit",
+                        cursor: "pointer",
+                        fontWeight: isAtiva ? "bold" : "normal",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                      }}
+                    >
+                      <span>{isOnline ? "🟢" : "⚪"}</span>
+                      <span>{inst === "afiliados" ? "Conta #1 (Padrão)" : `Conta #${idx + 1} (${inst})`}</span>
+                      {isAtiva ? <small style={{ color: "#00a884" }}>[Ativa para envio]</small> : null}
+                    </button>
+                    {inst !== "afiliados" && (
+                      <button
+                        type="button"
+                        onClick={() => removerInstancia(inst)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "#f87171",
+                          cursor: "pointer",
+                          padding: "2px 6px",
+                          fontSize: "12px",
+                        }}
+                        title="Remover conexão"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <form onSubmit={adicionarInstancia} style={{ display: "flex", gap: "10px", marginBottom: "20px", maxWidth: "420px" }}>
+              <input
+                type="text"
+                placeholder="Ex: chip-2 ou 3"
+                value={novaInstanciaNome}
+                onChange={(e) => setNovaInstanciaNome(e.target.value)}
+                style={{ flex: 1, padding: "8px 12px", borderRadius: "8px", border: "1px solid #333", background: "#1f2937", color: "#fff" }}
+              />
+              <button type="submit" className="btn-chamar">
+                + Adicionar WhatsApp
+              </button>
+            </form>
+
+            <div key={instanciaAtiva}>
+              <div style={{ marginBottom: "12px", padding: "10px 14px", background: "rgba(0, 168, 132, 0.1)", borderRadius: "8px", borderLeft: "4px solid #00a884" }}>
+                <strong>Exibindo QR e status de: {instanciaAtiva}</strong>
+                <p style={{ margin: "4px 0 0", fontSize: "13px", opacity: 0.85 }}>
+                  Escaneie com o celular correspondente a esta conexão. Todos os disparos e importação de grupos usarão a conexão ativa.
+                </p>
+              </div>
+              <WhatsappStatus
+                conta={instanciaAtiva}
+                onConnected={(conectou) => {
+                  setWaStatusPorInstancia((prev) => ({ ...prev, [instanciaAtiva]: conectou }));
+                }}
+              />
+            </div>
           </section>
         ) : null}
 
