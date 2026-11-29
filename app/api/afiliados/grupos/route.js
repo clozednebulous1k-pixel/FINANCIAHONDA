@@ -26,7 +26,17 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const conta = searchParams.get("conta") || "afiliados";
-    const raw = await listarGruposWhatsapp(conta);
+    let raw;
+    try {
+      raw = await listarGruposWhatsapp(conta);
+    } catch (err) {
+      // Se a conta pedida falhar e for afiliados-2, tenta na principal (ou vice-versa)
+      if (conta !== "afiliados") {
+        raw = await listarGruposWhatsapp("afiliados");
+      } else {
+        throw err;
+      }
+    }
     return NextResponse.json({ ok: true, grupos: normalizarGrupos(raw) });
   } catch (error) {
     return NextResponse.json(
