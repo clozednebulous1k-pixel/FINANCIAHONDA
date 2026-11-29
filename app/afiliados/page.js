@@ -42,7 +42,10 @@ export default function AfiliadosPage() {
   const [instanciaAtiva, setInstanciaAtiva] = useState("afiliados");
   const [waStatusPorInstancia, setWaStatusPorInstancia] = useState({});
   const [novaInstanciaNome, setNovaInstanciaNome] = useState("");
-  const waConectado = Boolean(waStatusPorInstancia[instanciaAtiva]);
+  const waQualquerConectado = useMemo(() => {
+    return Object.values(waStatusPorInstancia).some(Boolean);
+  }, [waStatusPorInstancia]);
+  const waConectado = Boolean(waStatusPorInstancia[instanciaAtiva]) || waQualquerConectado;
   const [erro, setErro] = useState("");
   const [grupos, setGrupos] = useState([]);
   const [config, setConfig] = useState({
@@ -602,9 +605,15 @@ export default function AfiliadosPage() {
             <div className="crm-pane-top-row">
               <div>
                 <h1>Grupos de achadinhos</h1>
-                <p>O celular 11 92900-9134 precisa estar nos grupos. Depois importe e deixe ativos.</p>
+                <p>Importe os grupos do WhatsApp conectado para poder postar os achadinhos.</p>
               </div>
-              <button type="button" className="btn-chamar" onClick={importarGruposWa} disabled={syncGrupos || !waConectado}>
+              <button
+                type="button"
+                className="btn-chamar"
+                onClick={importarGruposWa}
+                disabled={syncGrupos}
+                title={!waConectado ? "Aviso: WhatsApp parece desconectado, mas você pode tentar importar mesmo assim" : ""}
+              >
                 {syncGrupos ? "Importando…" : "Importar grupos do WhatsApp"}
               </button>
             </div>
