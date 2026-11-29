@@ -58,9 +58,17 @@ export async function POST(request) {
       if (!envio.foto) erros.push("texto sem foto");
     } catch (error) {
       falhas += 1;
-      erros.push(error.message || "falha");
+      const detalhe = error?.message || "falha";
+      erros.push(detalhe);
+      console.error(`[disparar] Erro ao enviar para ${destino} conta ${conta}:`, detalhe);
     }
   }
 
-  return NextResponse.json({ ok: true, enviados: ok, falhas, erros: erros.slice(0, 5) });
+  return NextResponse.json({
+    ok: falhas === 0,
+    enviados: ok,
+    falhas,
+    erros: erros.slice(0, 5),
+    error: falhas > 0 && ok === 0 ? `Falha ao enviar: ${erros[0] || "erro desconhecido"}` : undefined,
+  });
 }

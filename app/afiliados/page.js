@@ -414,7 +414,9 @@ export default function AfiliadosPage() {
             }),
           });
           const data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Falha no envio");
+          if (!res.ok || (data.falhas > 0 && Number(data.enviados || 0) === 0)) {
+            throw new Error(data.error || (data.erros && data.erros.join(", ")) || "Falha no envio");
+          }
           ok += Number(data.enviados || 0);
           falhas += Number(data.falhas || 0);
         } catch (error) {
