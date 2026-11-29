@@ -37,7 +37,7 @@ export default function WhatsappStatus({ onConnected, conta = "honda", intervalo
   const conectado = Boolean(info?.connected);
   const qr = info?.qrcode;
   const titulo = info?.titulo || (conta === "afiliados" ? "WhatsApp Afiliados" : conta === "agencia" ? "WhatsApp Agência" : "WhatsApp Business");
-  const numero = info?.numeroFormatado || (typeof conta === "string" && conta.startsWith("afiliados") ? (conta === "afiliados-2" ? "11 92603-1750" : "11 92900-9134") : conta === "agencia" ? "11 95202-5568" : "11 94753-9917");
+  const numero = info?.numeroFormatado || (typeof conta === "string" && conta.startsWith("afiliados") ? (conta === "afiliados-2" ? "11 92603-1750" : conta === "afiliados-3" ? "11 92900-9134" : "11 95202-5568") : conta === "agencia" ? "11 95202-5568" : "11 94753-9917");
 
   return (
     <section className="painel-card wa-status-card">

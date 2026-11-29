@@ -874,10 +874,12 @@ export default function AfiliadosPage() {
                       <span>{isOnline ? "🟢" : "⚪"}</span>
                       <span>
                         {inst === "afiliados"
-                          ? "Conta #1 (11 92900-9134)"
+                          ? "Conta #1 (11 95202-5568)"
                           : inst === "afiliados-2"
                             ? "Conta #2 (11 92603-1750)"
-                            : `Conta #${idx + 1} (${inst})`}
+                            : inst === "afiliados-3"
+                              ? "Conta #3 (11 92900-9134)"
+                              : `Conta #${idx + 1} (${inst})`}
                       </span>
                       {isAtiva ? <small style={{ color: "#00a884" }}>[Ativa para envio]</small> : null}
                     </button>
