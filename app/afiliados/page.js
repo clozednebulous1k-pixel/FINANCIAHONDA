@@ -82,6 +82,7 @@ export default function AfiliadosPage() {
   const [importando, setImportando] = useState(false);
   const [modoRobo, setModoRobo] = useState(true);
   const [autoPing, setAutoPing] = useState("");
+  const [grupoDestinoId, setGrupoDestinoId] = useState("todos");
   const pararRef = useRef(false);
 
   const escolhidos = useMemo(
@@ -368,9 +369,11 @@ export default function AfiliadosPage() {
   async function dispararAchadinhos(lista) {
     if (disparando) return;
     const ofertas = (lista || escolhidos).slice(0, 3);
-    const fila = gruposAtivos;
+    const fila = grupoDestinoId === "todos"
+      ? gruposAtivos
+      : grupos.filter((g) => g.id === grupoDestinoId);
     if (!fila.length) {
-      setErro("Primeiro importe os grupos em Grupos. Você precisa estar neles no WhatsApp.");
+      setErro("Nenhum grupo ativo selecionado. Importe ou selecione os grupos em Grupos.");
       setMenu("grupos");
       return;
     }
@@ -384,7 +387,10 @@ export default function AfiliadosPage() {
       return;
     }
     const qtd = Math.max(ofertas.length, textoExtra.trim() ? 1 : 0);
-    if (!window.confirm(`Postar ${qtd} achadinho(s) em ${fila.length} grupo(s)? Um por vez, com intervalo de ~8–15s.`)) {
+    const alvoMsg = grupoDestinoId === "todos"
+      ? `em todos os ${fila.length} grupo(s) ativos`
+      : `no grupo "${fila[0]?.nome || "selecionado"}"`;
+    if (!window.confirm(`Postar ${qtd} achadinho(s) ${alvoMsg}? Um por vez, com intervalo de ~8–15s.`)) {
       return;
     }
 
@@ -695,62 +701,94 @@ export default function AfiliadosPage() {
               background: "rgba(255, 255, 255, 0.05)",
               border: "1px solid rgba(255, 255, 255, 0.12)",
               borderRadius: "10px",
-              padding: "12px 16px",
+              padding: "14px 16px",
               marginBottom: "16px",
               display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
+              flexDirection: "column",
               gap: "12px"
             }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <span style={{ fontSize: "14px", fontWeight: "600", color: "#e2e8f0" }}>Disparar usando o WhatsApp:</span>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <span style={{ fontSize: "14px", fontWeight: "600", color: "#e2e8f0" }}>Disparar usando o WhatsApp:</span>
+                  <select
+                    value={instanciaAtiva}
+                    onChange={(e) => selecionarInstancia(e.target.value)}
+                    style={{
+                      background: "#1e293b",
+                      color: "#f8fafc",
+                      border: "1px solid #00a884",
+                      borderRadius: "8px",
+                      padding: "8px 14px",
+                      fontSize: "14px",
+                      fontWeight: "bold",
+                      cursor: "pointer",
+                      outline: "none"
+                    }}
+                  >
+                    {instanciasAfiliados.map((inst, idx) => {
+                      const isOnline = Boolean(waStatusPorInstancia[inst]);
+                      const rotulo = inst === "afiliados"
+                        ? "Conta #1 (11 95202-5568)"
+                        : inst === "afiliados-2"
+                          ? "Conta #2 (11 92603-1750)"
+                          : inst === "afiliados-3"
+                            ? "Conta #3 (11 92900-9134)"
+                            : `Conta #${idx + 1} (${inst})`;
+                      return (
+                        <option key={inst} value={inst}>
+                          {isOnline ? "🟢 Conectado" : "⚪ Desconectado"} - {rotulo}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div style={{ fontSize: "13px" }}>
+                  {waConectado ? (
+                    <span style={{ color: "#34d399", fontWeight: "bold" }}>● WhatsApp Pronto para Disparo</span>
+                  ) : (
+                    <span style={{ color: "#f87171", fontWeight: "bold" }}>
+                      ● WhatsApp selecionado está desconectado (<a href="#conexao" onClick={(e) => { e.preventDefault(); setMenu("conexao"); }} style={{ color: "#38bdf8", textDecoration: "underline" }}>Conectar QR</a>)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", borderTop: "1px solid rgba(255, 255, 255, 0.08)", paddingTop: "12px", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "14px", fontWeight: "600", color: "#e2e8f0" }}>Enviar para qual grupo:</span>
                 <select
-                  value={instanciaAtiva}
-                  onChange={(e) => selecionarInstancia(e.target.value)}
+                  value={grupoDestinoId}
+                  onChange={(e) => setGrupoDestinoId(e.target.value)}
                   style={{
-                    background: "#1e293b",
+                    background: "#0f172a",
                     color: "#f8fafc",
-                    border: "1px solid #00a884",
+                    border: "1px solid rgba(56, 189, 248, 0.6)",
                     borderRadius: "8px",
                     padding: "8px 14px",
                     fontSize: "14px",
-                    fontWeight: "bold",
+                    fontWeight: "600",
                     cursor: "pointer",
-                    outline: "none"
+                    outline: "none",
+                    minWidth: "260px"
                   }}
                 >
-                  {instanciasAfiliados.map((inst, idx) => {
-                    const isOnline = Boolean(waStatusPorInstancia[inst]);
-                    const rotulo = inst === "afiliados"
-                      ? "Conta #1 (11 95202-5568)"
-                      : inst === "afiliados-2"
-                        ? "Conta #2 (11 92603-1750)"
-                        : inst === "afiliados-3"
-                          ? "Conta #3 (11 92900-9134)"
-                          : `Conta #${idx + 1} (${inst})`;
-                    return (
-                      <option key={inst} value={inst}>
-                        {isOnline ? "🟢 Conectado" : "⚪ Desconectado"} - {rotulo}
-                      </option>
-                    );
-                  })}
+                  <option value="todos">📢 Todos os grupos ativos ({gruposAtivos.length})</option>
+                  {grupos.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.ativo === false ? "🚫 (Inativo) " : "👥 "} {g.nome}
+                    </option>
+                  ))}
                 </select>
-              </div>
-
-              <div style={{ fontSize: "13px" }}>
-                {waConectado ? (
-                  <span style={{ color: "#34d399", fontWeight: "bold" }}>● WhatsApp Pronto para Disparo</span>
-                ) : (
-                  <span style={{ color: "#f87171", fontWeight: "bold" }}>
-                    ● WhatsApp selecionado está desconectado (<a href="#conexao" onClick={(e) => { e.preventDefault(); setMenu("conexao"); }} style={{ color: "#38bdf8", textDecoration: "underline" }}>Conectar QR</a>)
+                {grupos.length === 0 ? (
+                  <span style={{ fontSize: "12px", color: "#f59e0b" }}>
+                    Nenhum grupo importado ainda. (<a href="#grupos" onClick={(e) => { e.preventDefault(); setMenu("grupos"); }} style={{ color: "#38bdf8", textDecoration: "underline" }}>Ir em Grupos</a>)
                   </span>
-                )}
+                ) : null}
               </div>
             </div>
 
             <p className="aff-resumo">
-              {escolhidos.length} achadinho(s) · {gruposAtivos.length} grupo(s) ativo(s)
+              {escolhidos.length} achadinho(s) · {grupoDestinoId === "todos" ? `${gruposAtivos.length} grupo(s) ativo(s)` : `Grupo selecionado: ${grupos.find((g) => g.id === grupoDestinoId)?.nome || "1 grupo"}`}
             </p>
             <textarea
               className="aff-texto"
@@ -767,7 +805,11 @@ export default function AfiliadosPage() {
             )}
             <div className="crm-pane-actions">
               <button type="button" className="btn-chamar" onClick={() => dispararAchadinhos()} disabled={disparando || !waConectado}>
-                {disparando ? "Postando…" : "Postar em todos os grupos"}
+                {disparando
+                  ? "Postando…"
+                  : grupoDestinoId === "todos"
+                    ? "Postar em todos os grupos"
+                    : `Postar no grupo selecionado`}
               </button>
               {disparando ? (
                 <button type="button" onClick={() => { pararRef.current = true; }}>Parar</button>
