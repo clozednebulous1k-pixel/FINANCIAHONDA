@@ -78,6 +78,11 @@ export default function WhatsappStatus({ onConnected, conta = "honda", intervalo
             width={260}
             height={260}
           />
+          {info?.pairingCode && (
+            <p style={{ marginTop: "10px", fontSize: "14px" }}>
+              Ou código de pareamento: <strong>{info.pairingCode}</strong>
+            </p>
+          )}
         </div>
       ) : null}
 
