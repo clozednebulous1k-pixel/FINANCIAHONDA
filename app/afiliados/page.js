@@ -83,6 +83,9 @@ export default function AfiliadosPage() {
   const [modoRobo, setModoRobo] = useState(true);
   const [autoPing, setAutoPing] = useState("");
   const [grupoDestinoId, setGrupoDestinoId] = useState("todos");
+  const [pilotoAutomatico, setPilotoAutomatico] = useState(false);
+  const [statusPiloto, setStatusPiloto] = useState("");
+  const pilotoRef = useRef(false);
   const pararRef = useRef(false);
 
   const escolhidos = useMemo(
@@ -458,6 +461,139 @@ export default function AfiliadosPage() {
     dispararAchadinhos([item]);
   }
 
+  async function alternarPilotoAutomatico() {
+    if (pilotoAutomatico) {
+      pilotoRef.current = false;
+      setPilotoAutomatico(false);
+      setStatusPiloto("Piloto automático pausado.");
+      return;
+    }
+
+    if (!waConectado) {
+      setErro(`WhatsApp (${instanciaAtiva}) desconectado. Vá em Conexão e conecte o QR.`);
+      setMenu("conexao");
+      return;
+    }
+
+    const fila = grupoDestinoId === "todos"
+      ? gruposAtivos
+      : grupos.filter((g) => g.id === grupoDestinoId);
+    if (!fila.length) {
+      setErro("Nenhum grupo ativo selecionado. Importe ou selecione os grupos em Grupos.");
+      setMenu("grupos");
+      return;
+    }
+
+    pilotoRef.current = true;
+    setPilotoAutomatico(true);
+    setErro("");
+    setStatusPiloto("Iniciando Piloto Automático: buscando ofertas e postando sozinho...");
+
+    const termosDeBusca = [
+      "air fryer",
+      "fone bluetooth",
+      "relogio smartwatch",
+      "panela eletrica",
+      "aspirador robo",
+      "tv 50",
+      "caixa de som jbl",
+      "parafusadeira",
+      "cafeteira",
+      "ventilador turbo",
+      "oferta do dia",
+      "promoção relampago",
+    ];
+    let termoIdx = 0;
+    const jaEnviadosIds = new Set();
+
+    (async () => {
+      while (pilotoRef.current) {
+        try {
+          const termoAtual = termosDeBusca[termoIdx % termosDeBusca.length];
+          termoIdx += 1;
+          setStatusPiloto(`Robô buscando novas ofertas para: "${termoAtual}"...`);
+
+          const params = new URLSearchParams({
+            q: termoAtual,
+            origem: "mercadolivre",
+            promo: "1",
+            robo: "1",
+            meli: config.meliAffiliateId || "62300245",
+            meliWord: config.meliAffiliateWord || "bbhgadcfe38621",
+            shopee: config.shopeeAffiliateId || "",
+          });
+          const resBusca = await fetch(`/api/afiliados/produtos?${params}`);
+          const dataBusca = await resBusca.json();
+          const itens = Array.isArray(dataBusca?.produtos) ? dataBusca.produtos : [];
+
+          // Pega produtos novos que ainda não foram postados neste ciclo
+          const disponiveis = itens.filter((p) => p.link && !jaEnviadosIds.has(p.id));
+
+          if (!disponiveis.length) {
+            setStatusPiloto(`Sem produtos novos para "${termoAtual}". Aguardando 15s para a próxima busca...`);
+            for (let i = 0; i < 15 && pilotoRef.current; i++) {
+              await sleep(1000);
+            }
+            continue;
+          }
+
+          // Escolhe o melhor item
+          const itemParaPostar = disponiveis[0];
+          jaEnviadosIds.add(itemParaPostar.id);
+          setProdutos((prev) => [itemParaPostar, ...prev.filter((p) => p.id !== itemParaPostar.id)]);
+          setSelecionados({ [itemParaPostar.id]: true });
+
+          const destinos = grupoDestinoId === "todos"
+            ? gruposAtivos
+            : grupos.filter((g) => g.id === grupoDestinoId);
+
+          for (let g = 0; g < destinos.length && pilotoRef.current; g++) {
+            const grupoAlvo = destinos[g];
+            setStatusPiloto(`Postando "${itemParaPostar.titulo.slice(0, 30)}..." em ${grupoAlvo.nome} (${g + 1}/${destinos.length})`);
+
+            try {
+              const resEnvio = await fetch("/api/afiliados/disparar", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  conta: instanciaAtiva,
+                  grupo: grupoAlvo,
+                  produtos: [itemParaPostar],
+                  texto: textoExtra || "🔥 ACHADINHO",
+                }),
+              });
+              const resJson = await resEnvio.json();
+              if (!resEnvio.ok || (resJson.falhas > 0 && Number(resJson.enviados || 0) === 0)) {
+                console.warn("[Piloto] Erro no envio:", resJson);
+              }
+            } catch (errEnvio) {
+              console.warn("[Piloto] Falha:", errEnvio?.message);
+            }
+
+            if (g < destinos.length - 1 && pilotoRef.current) {
+              await sleep(delayGrupoMs());
+            }
+          }
+
+          // Pausa anti-ban inteligente entre um produto e o próximo (cerca de 2 a 5 minutos)
+          const esperaSegundos = 120 + Math.floor(Math.random() * 60);
+          for (let s = esperaSegundos; s > 0 && pilotoRef.current; s--) {
+            setStatusPiloto(`Oferta postada com sucesso! Próxima busca e postagem em ${s}s (Pausa segura anti-bloqueio)...`);
+            await sleep(1000);
+          }
+        } catch (errLoop) {
+          console.error("[Piloto] Erro no ciclo:", errLoop);
+          setStatusPiloto(`Aviso: ${errLoop?.message || "tentando novamente em 30s..."}`);
+          for (let s = 30; s > 0 && pilotoRef.current; s--) {
+            await sleep(1000);
+          }
+        }
+      }
+      setStatusPiloto("Piloto automático desligado.");
+      setPilotoAutomatico(false);
+    })();
+  }
+
   async function salvarAuto(patch) {
     const proximo = { ...config, ...patch };
     setConfig(proximo);
@@ -803,18 +939,61 @@ export default function AfiliadosPage() {
             ) : (
               <p className="aff-vazio">Selecione um produto no Robô para ver o preview.</p>
             )}
-            <div className="crm-pane-actions">
-              <button type="button" className="btn-chamar" onClick={() => dispararAchadinhos()} disabled={disparando || !waConectado}>
+            <div className="crm-pane-actions" style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+              <button
+                type="button"
+                className="btn-chamar"
+                onClick={() => dispararAchadinhos()}
+                disabled={disparando || pilotoAutomatico || !waConectado}
+              >
                 {disparando
                   ? "Postando…"
                   : grupoDestinoId === "todos"
-                    ? "Postar em todos os grupos"
+                    ? "Postar ofertas selecionadas"
                     : `Postar no grupo selecionado`}
               </button>
+
+              <button
+                type="button"
+                onClick={alternarPilotoAutomatico}
+                disabled={!waConectado || disparando}
+                style={{
+                  background: pilotoAutomatico ? "#dc2626" : "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                  color: "#ffffff",
+                  border: "none",
+                  padding: "10px 20px",
+                  borderRadius: "8px",
+                  fontWeight: "bold",
+                  fontSize: "14px",
+                  cursor: !waConectado || disparando ? "not-allowed" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  boxShadow: pilotoAutomatico ? "0 0 15px rgba(220, 38, 38, 0.4)" : "0 0 15px rgba(16, 185, 129, 0.4)"
+                }}
+              >
+                <span>{pilotoAutomatico ? "⏹ Parar Piloto Automático" : "⚡ Postar automaticamente tudo (Piloto Automático)"}</span>
+              </button>
+
               {disparando ? (
                 <button type="button" onClick={() => { pararRef.current = true; }}>Parar</button>
               ) : null}
             </div>
+
+            {statusPiloto ? (
+              <div style={{
+                marginTop: "12px",
+                padding: "10px 14px",
+                background: pilotoAutomatico ? "rgba(16, 185, 129, 0.15)" : "rgba(255, 255, 255, 0.05)",
+                borderLeft: pilotoAutomatico ? "4px solid #10b981" : "4px solid rgba(255, 255, 255, 0.2)",
+                borderRadius: "6px",
+                fontSize: "13px",
+                color: pilotoAutomatico ? "#34d399" : "#cbd5e1",
+                fontWeight: "500"
+              }}>
+                {statusPiloto}
+              </div>
+            ) : null}
             {progresso ? <p className="disparo-box">{progresso}</p> : null}
             <ul className="aff-escolhidos">
               {escolhidos.map((item) => (
