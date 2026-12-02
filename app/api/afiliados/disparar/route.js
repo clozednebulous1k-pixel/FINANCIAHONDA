@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { enviarOfertaGrupo, evolutionConfigurado } from "../../../../lib/evolution";
+import { encurtarLinkAfiliado } from "../../../../lib/produtosAfiliados";
 import { montarTextoOferta } from "../../../../lib/textoAchadinho";
 import { textoSeguro, validarWhatsapp } from "../../../../lib/security";
 
@@ -32,6 +33,7 @@ export async function POST(request) {
   const destinos = destinosDoGrupo(body?.grupo);
   const produto = Array.isArray(body?.produtos) ? body.produtos[0] : body?.produto;
   const extra = textoSeguro(body?.texto, 120);
+  const cupom = textoSeguro(body?.cupom || produto?.cupom || "", 60);
 
   if (!destinos.length) {
     return NextResponse.json({ error: "Grupo sem destino válido" }, { status: 400 });
@@ -40,9 +42,11 @@ export async function POST(request) {
     return NextResponse.json({ error: "Selecione um achadinho ou escreva um texto" }, { status: 400 });
   }
 
-  const texto = produto?.link ? montarTextoOferta(produto, extra) : extra;
-  const imagem = String(produto?.imagem || "");
   const link = String(produto?.link || "");
+  const linkCurto = link ? await encurtarLinkAfiliado(link) : "";
+  const produtoComLinkCurto = produto?.link ? { ...produto, linkCurto } : produto;
+  const texto = produtoComLinkCurto?.link ? montarTextoOferta(produtoComLinkCurto, extra, cupom) : extra;
+  const imagem = String(produto?.imagem || "");
 
   let ok = 0;
   let falhas = 0;

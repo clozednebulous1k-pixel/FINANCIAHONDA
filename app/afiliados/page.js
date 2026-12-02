@@ -74,6 +74,7 @@ export default function AfiliadosPage() {
   const [buscando, setBuscando] = useState(false);
   const [selecionados, setSelecionados] = useState({});
   const [textoExtra, setTextoExtra] = useState("🔥 ACHADINHO");
+  const [cupomManual, setCupomManual] = useState("");
   const [disparando, setDisparando] = useState(false);
   const [progresso, setProgresso] = useState("");
   const [syncGrupos, setSyncGrupos] = useState(false);
@@ -94,8 +95,8 @@ export default function AfiliadosPage() {
   );
   const gruposAtivos = useMemo(() => grupos.filter((g) => g.ativo !== false), [grupos]);
   const preview = useMemo(
-    () => (escolhidos[0] ? montarTextoOferta(escolhidos[0], textoExtra) : textoExtra),
-    [escolhidos, textoExtra],
+    () => (escolhidos[0] ? montarTextoOferta(escolhidos[0], textoExtra, cupomManual) : textoExtra),
+    [escolhidos, textoExtra, cupomManual],
   );
 
   useEffect(() => {
@@ -420,6 +421,7 @@ export default function AfiliadosPage() {
               grupo,
               produtos: produto ? [produto] : [],
               texto: textoExtra,
+              cupom: cupomManual,
             }),
           });
           const data = await res.json();
@@ -560,6 +562,7 @@ export default function AfiliadosPage() {
                   grupo: grupoAlvo,
                   produtos: [itemParaPostar],
                   texto: textoExtra || "🔥 ACHADINHO",
+                  cupom: cupomManual,
                 }),
               });
               const resJson = await resEnvio.json();
@@ -932,8 +935,30 @@ export default function AfiliadosPage() {
               maxLength={120}
               value={textoExtra}
               onChange={(e) => setTextoExtra(e.target.value)}
-              placeholder="🔥 ACHADINHO"
+              placeholder="🔥 ACHADINHO IMPERDÍVEL!"
             />
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px", flexWrap: "wrap" }}>
+              <label style={{ fontSize: "13px", fontWeight: "600", color: "#e2e8f0" }}>
+                🎟️ Código promocional / Cupom (opcional):
+              </label>
+              <input
+                type="text"
+                maxLength={60}
+                value={cupomManual}
+                onChange={(e) => setCupomManual(e.target.value)}
+                placeholder="Ex: MELI10, DESCONTO20 (deixe vazio para usar só o do ML)"
+                style={{
+                  flex: "1",
+                  minWidth: "240px",
+                  background: "#0f172a",
+                  color: "#f8fafc",
+                  border: "1px solid rgba(255, 255, 255, 0.2)",
+                  borderRadius: "8px",
+                  padding: "8px 12px",
+                  fontSize: "13px",
+                }}
+              />
+            </div>
             {preview ? (
               <pre className="aff-preview">{preview}</pre>
             ) : (
