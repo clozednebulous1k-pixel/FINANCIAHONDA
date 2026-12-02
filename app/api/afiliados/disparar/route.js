@@ -42,6 +42,7 @@ export async function POST(request) {
 
   const texto = produto?.link ? montarTextoOferta(produto, extra) : extra;
   const imagem = String(produto?.imagem || "");
+  const link = String(produto?.link || "");
 
   let ok = 0;
   let falhas = 0;
@@ -51,7 +52,7 @@ export async function POST(request) {
     try {
       const envio = await enviarOfertaGrupo(
         destino,
-        { texto, imagem },
+        { texto, imagem, link },
         conta,
       );
       ok += 1;
