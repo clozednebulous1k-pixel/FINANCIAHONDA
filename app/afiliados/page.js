@@ -38,7 +38,11 @@ export default function AfiliadosPage() {
   const router = useRouter();
   const { user, loading, logout, pronto } = useAuth();
   const [menu, setMenu] = useState("ofertas");
-  const [instanciasAfiliados, setInstanciasAfiliados] = useState(["afiliados", "afiliados-2"]);
+  const [instanciasAfiliados, setInstanciasAfiliados] = useState([
+    "afiliados",
+    "afiliados-2",
+    "afiliados-11929009134",
+  ]);
   const [instanciaAtiva, setInstanciaAtiva] = useState("afiliados");
   const [waStatusPorInstancia, setWaStatusPorInstancia] = useState({});
   const [novaInstanciaNome, setNovaInstanciaNome] = useState("");
@@ -138,7 +142,13 @@ export default function AfiliadosPage() {
     try {
       const salvas = JSON.parse(window.localStorage.getItem("afiliados_instancias") || "[]");
       if (Array.isArray(salvas) && salvas.length > 0) {
-        setInstanciasAfiliados(salvas);
+        const lista = [...salvas];
+        const tem92900 = lista.some((i) => i === "afiliados-11929009134" || i === "afiliados-3" || String(i).includes("929009134"));
+        if (!tem92900) {
+          lista.push("afiliados-11929009134");
+          window.localStorage.setItem("afiliados_instancias", JSON.stringify(lista));
+        }
+        setInstanciasAfiliados(lista);
       }
       const ativa = window.localStorage.getItem("afiliados_instancia_ativa");
       if (ativa) setInstanciaAtiva(ativa);
@@ -947,9 +957,11 @@ export default function AfiliadosPage() {
                         ? "Conta #1 (11 95202-5568)"
                         : inst === "afiliados-2"
                           ? "Conta #2 (11 92603-1750)"
-                          : inst === "afiliados-3"
-                            ? "Conta #3 (11 92900-9134)"
-                            : `Conta #${idx + 1} (${inst})`;
+                          : (inst === "afiliados-3" || inst === "afiliados-11929009134")
+                            ? `Conta #${idx + 1} (11 92900-9134)`
+                            : inst === "afiliados-11952025568"
+                              ? `Conta #${idx + 1} (11 95202-5568)`
+                              : `Conta #${idx + 1} (${inst})`;
                       return (
                         <option key={inst} value={inst}>
                           {isOnline ? "🟢 Conectado" : "⚪ Desconectado"} - {rotulo}
@@ -1261,9 +1273,11 @@ export default function AfiliadosPage() {
                           ? "Conta #1 (11 95202-5568)"
                           : inst === "afiliados-2"
                             ? "Conta #2 (11 92603-1750)"
-                            : inst === "afiliados-3"
-                              ? "Conta #3 (11 92900-9134)"
-                              : `Conta #${idx + 1} (${inst})`}
+                            : (inst === "afiliados-3" || inst === "afiliados-11929009134")
+                              ? `Conta #${idx + 1} (11 92900-9134)`
+                              : inst === "afiliados-11952025568"
+                                ? `Conta #${idx + 1} (11 95202-5568)`
+                                : `Conta #${idx + 1} (${inst})`}
                       </span>
                       {isAtiva ? <small style={{ color: "#00a884" }}>[Ativa para envio]</small> : null}
                     </button>
