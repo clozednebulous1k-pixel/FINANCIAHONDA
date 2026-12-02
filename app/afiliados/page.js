@@ -836,21 +836,58 @@ export default function AfiliadosPage() {
 
         {menu === "grupos" ? (
           <section className="crm-pane">
-            <div className="crm-pane-top-row">
+            <div className="crm-pane-top-row" style={{ flexWrap: "wrap", gap: "12px" }}>
               <div>
                 <h1>Grupos de achadinhos</h1>
-                <p>Importe os grupos do WhatsApp conectado para poder postar os achadinhos.</p>
+                <p>Escolha o número do WhatsApp conectado abaixo e clique para importar os grupos dele.</p>
               </div>
-              <button
-                type="button"
-                className="btn-chamar"
-                onClick={importarGruposWa}
-                disabled={syncGrupos}
-                title={!waConectado ? "Aviso: WhatsApp parece desconectado, mas você pode tentar importar mesmo assim" : ""}
-              >
-                {syncGrupos ? "Importando…" : "Importar grupos do WhatsApp"}
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <select
+                  value={instanciaAtiva}
+                  onChange={(e) => selecionarInstancia(e.target.value)}
+                  aria-label="Escolher número do WhatsApp para importar grupos"
+                  style={{
+                    background: "#1e293b",
+                    color: "#f8fafc",
+                    border: "1px solid #00a884",
+                    borderRadius: "8px",
+                    padding: "9px 14px",
+                    fontSize: "14px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                    outline: "none",
+                  }}
+                >
+                  {instanciasAfiliados.map((inst, idx) => {
+                    const isOnline = Boolean(waStatusPorInstancia[inst]);
+                    const rotulo = inst === "afiliados"
+                      ? "Conta #1 (11 95202-5568)"
+                      : inst === "afiliados-2"
+                        ? "Conta #2 (11 92603-1750)"
+                        : (inst === "afiliados-3" || inst === "afiliados-11929009134")
+                          ? `Conta #${idx + 1} (11 92900-9134)`
+                          : inst === "afiliados-11952025568"
+                            ? `Conta #${idx + 1} (11 95202-5568)`
+                            : `Conta #${idx + 1} (${inst})`;
+                    return (
+                      <option key={inst} value={inst}>
+                        {isOnline ? "🟢 Conectado" : "⚪ Desconectado"} - {rotulo}
+                      </option>
+                    );
+                  })}
+                </select>
+                <button
+                  type="button"
+                  className="btn-chamar"
+                  onClick={importarGruposWa}
+                  disabled={syncGrupos}
+                  title={!waStatusPorInstancia[instanciaAtiva] ? "Aviso: esse número parece desconectado, mas você pode tentar importar mesmo assim" : ""}
+                >
+                  {syncGrupos ? "Importando…" : "Importar grupos deste WhatsApp"}
+                </button>
+              </div>
             </div>
+            {progresso ? <p className="disparo-box">{progresso}</p> : null}
             <ol className="aff-passos">
               <li>Entre nos grupos de achadinhos / promoções com o <strong>11 92900-9134</strong> (ou crie os seus).</li>
               <li>Conecte o WhatsApp em <strong>Conexão</strong>.</li>
