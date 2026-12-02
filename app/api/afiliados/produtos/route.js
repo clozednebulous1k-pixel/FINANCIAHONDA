@@ -11,6 +11,7 @@ export async function GET(request) {
   const origem = textoSeguro(searchParams.get("origem") || "todos", 20);
   const soPromo = searchParams.get("promo") !== "0";
   const robo = searchParams.get("robo") === "1";
+  const lote = Number(searchParams.get("lote") || 0) || 0;
   const meliTag = textoSeguro(searchParams.get("meli") || "", 80);
   const meliWord = textoSeguro(searchParams.get("meliWord") || "", 80);
   const shopeeTag = textoSeguro(searchParams.get("shopee") || "", 80);
@@ -21,6 +22,7 @@ export async function GET(request) {
       origem: robo ? "mercadolivre" : ["mercadolivre", "shopee", "todos"].includes(origem) ? origem : "todos",
       soPromo,
       robo,
+      lote,
       meliTag,
       meliWord,
       shopeeTag,

@@ -489,59 +489,119 @@ export default function AfiliadosPage() {
     pilotoRef.current = true;
     setPilotoAutomatico(true);
     setErro("");
-    setStatusPiloto("Iniciando Piloto Automático: buscando ofertas e postando sozinho...");
+    setStatusPiloto("Iniciando Piloto Automático contínuo (dia inteiro · produtos diferentes sem repetir)...");
 
-    const termosDeBusca = [
-      "air fryer",
-      "fone bluetooth",
-      "relogio smartwatch",
-      "panela eletrica",
-      "aspirador robo",
-      "tv 50",
-      "caixa de som jbl",
-      "parafusadeira",
-      "cafeteira",
-      "ventilador turbo",
-      "oferta do dia",
-      "promoção relampago",
-    ];
-    let termoIdx = 0;
-    const jaEnviadosIds = new Set();
+    const CHAVE_HIST = "afiliados_historico_postados";
+    const QUATRO_HORAS = 4 * 60 * 60 * 1000;
+    const VINTE_QUATRO_HORAS = 24 * 60 * 60 * 1000;
+
+    function lerHistorico() {
+      try {
+        const bruto = JSON.parse(window.localStorage.getItem(CHAVE_HIST) || "{}");
+        const agora = Date.now();
+        const limpo = {};
+        for (const [k, v] of Object.entries(bruto || {})) {
+          if (v && agora - Number(v.ts || 0) < 48 * 60 * 60 * 1000) {
+            limpo[k] = v;
+          }
+        }
+        return limpo;
+      } catch {
+        return {};
+      }
+    }
+
+    function gravarHistorico(hist) {
+      try {
+        const entradas = Object.entries(hist)
+          .sort((a, b) => Number(b[1]?.ts || 0) - Number(a[1]?.ts || 0))
+          .slice(0, 500);
+        window.localStorage.setItem(CHAVE_HIST, JSON.stringify(Object.fromEntries(entradas)));
+      } catch {
+        // storage opcional
+      }
+    }
+
+    const historico = lerHistorico();
+    let loteAtual = Math.floor(Math.random() * 4);
+    let totalLotes = 4;
+    let totalEnviadosSessao = 0;
 
     (async () => {
       while (pilotoRef.current) {
         try {
-          const termoAtual = termosDeBusca[termoIdx % termosDeBusca.length];
-          termoIdx += 1;
-          setStatusPiloto(`Robô buscando novas ofertas para: "${termoAtual}"...`);
+          let itemParaPostar = null;
+          let ehRepostOfertaBoa = false;
+          let melhorRepost = null;
+          const agora = Date.now();
 
-          const params = new URLSearchParams({
-            q: termoAtual,
-            origem: "mercadolivre",
-            promo: "1",
-            robo: "1",
-            meli: config.meliAffiliateId || "62300245",
-            meliWord: config.meliAffiliateWord || "bbhgadcfe38621",
-            shopee: config.shopeeAffiliateId || "",
-          });
-          const resBusca = await fetch(`/api/afiliados/produtos?${params}`);
-          const dataBusca = await resBusca.json();
-          const itens = Array.isArray(dataBusca?.produtos) ? dataBusca.produtos : [];
+          // Percorre os lotes rotativos de vitrines reais (28 vitrines / 287+ produtos diferentes)
+          for (let tent = 0; tent < totalLotes && pilotoRef.current; tent += 1) {
+            const loteBusca = (loteAtual + tent) % totalLotes;
+            setStatusPiloto(
+              `🔍 Buscando produtos novos no lote ${loteBusca + 1}/${totalLotes} · Postados nesta sessão: ${totalEnviadosSessao}...`,
+            );
 
-          // Pega produtos novos que ainda não foram postados neste ciclo
-          const disponiveis = itens.filter((p) => p.link && !jaEnviadosIds.has(p.id));
+            const params = new URLSearchParams({
+              q: "oferta do dia",
+              origem: "mercadolivre",
+              promo: "1",
+              robo: "1",
+              lote: String(loteBusca),
+              meli: config.meliAffiliateId || "62300245",
+              meliWord: config.meliAffiliateWord || "bbhgadcfe38621",
+              shopee: config.shopeeAffiliateId || "",
+            });
+            const resBusca = await fetch(`/api/afiliados/produtos?${params}`, { cache: "no-store" });
+            const dataBusca = await resBusca.json();
+            if (Number(dataBusca?.totalLotes) > 0) totalLotes = Number(dataBusca.totalLotes);
+            const itens = Array.isArray(dataBusca?.produtos) ? dataBusca.produtos : [];
 
-          if (!disponiveis.length) {
-            setStatusPiloto(`Sem produtos novos para "${termoAtual}". Aguardando 15s para a próxima busca...`);
-            for (let i = 0; i < 15 && pilotoRef.current; i++) {
+            // 1ª prioridade: produto INÉDITO (não postado nas últimas 24h)
+            const ineditos = itens.filter((p) => {
+              if (!p.link || !p.imagem) return false;
+              const reg = historico[p.id];
+              return !reg || agora - Number(reg.ts || 0) >= VINTE_QUATRO_HORAS;
+            });
+
+            if (ineditos.length) {
+              // Mistura entre os top 5 inéditos do lote para variar bastante as categorias
+              const pool = ineditos.slice(0, Math.min(5, ineditos.length));
+              itemParaPostar = pool[Math.floor(Math.random() * pool.length)];
+              loteAtual = (loteBusca + 1) % totalLotes;
+              break;
+            }
+
+            // 2ª prioridade (apenas se TODOS os lotes já tiverem sido postados):
+            // só aceita repostar se passou >= 4h E for oferta realmente boa (>= 35% OFF ou preço caiu >= 10%)
+            if (!melhorRepost) {
+              melhorRepost = itens.find((p) => {
+                if (!p.link || !p.imagem) return false;
+                const reg = historico[p.id];
+                if (!reg || agora - Number(reg.ts || 0) < QUATRO_HORAS) return false;
+                const caiuPreco = p.preco > 0 && reg.preco > 0 && p.preco <= reg.preco * 0.9;
+                const ofertaBoa = Number(p.desconto || 0) >= 35 || caiuPreco;
+                return ofertaBoa;
+              }) || null;
+            }
+          }
+
+          if (!itemParaPostar && melhorRepost) {
+            itemParaPostar = melhorRepost;
+            ehRepostOfertaBoa = true;
+            loteAtual = (loteAtual + 1) % totalLotes;
+          }
+
+          if (!itemParaPostar) {
+            for (let s = 120; s > 0 && pilotoRef.current; s -= 1) {
+              setStatusPiloto(
+                `Todos os produtos atuais já foram postados (sem repetir ofertas comuns). Buscando novidades em ${s}s...`,
+              );
               await sleep(1000);
             }
             continue;
           }
 
-          // Escolhe o melhor item
-          const itemParaPostar = disponiveis[0];
-          jaEnviadosIds.add(itemParaPostar.id);
           setProdutos((prev) => [itemParaPostar, ...prev.filter((p) => p.id !== itemParaPostar.id)]);
           setSelecionados({ [itemParaPostar.id]: true });
 
@@ -549,9 +609,13 @@ export default function AfiliadosPage() {
             ? gruposAtivos
             : grupos.filter((g) => g.id === grupoDestinoId);
 
-          for (let g = 0; g < destinos.length && pilotoRef.current; g++) {
+          let enviouAlgum = false;
+          for (let g = 0; g < destinos.length && pilotoRef.current; g += 1) {
             const grupoAlvo = destinos[g];
-            setStatusPiloto(`Postando "${itemParaPostar.titulo.slice(0, 30)}..." em ${grupoAlvo.nome} (${g + 1}/${destinos.length})`);
+            const tagTipo = ehRepostOfertaBoa ? "🔥 Repost oferta boa" : "🆕 Novo produto";
+            setStatusPiloto(
+              `${tagTipo}: "${itemParaPostar.titulo.slice(0, 32)}..." em ${grupoAlvo.nome} (${g + 1}/${destinos.length})`,
+            );
 
             try {
               const resEnvio = await fetch("/api/afiliados/disparar", {
@@ -566,7 +630,9 @@ export default function AfiliadosPage() {
                 }),
               });
               const resJson = await resEnvio.json();
-              if (!resEnvio.ok || (resJson.falhas > 0 && Number(resJson.enviados || 0) === 0)) {
+              if (resEnvio.ok && Number(resJson.enviados || 0) > 0) {
+                enviouAlgum = true;
+              } else {
                 console.warn("[Piloto] Erro no envio:", resJson);
               }
             } catch (errEnvio) {
@@ -578,16 +644,27 @@ export default function AfiliadosPage() {
             }
           }
 
-          // Pausa anti-ban inteligente entre um produto e o próximo (cerca de 2 a 5 minutos)
-          const esperaSegundos = 120 + Math.floor(Math.random() * 60);
-          for (let s = esperaSegundos; s > 0 && pilotoRef.current; s--) {
-            setStatusPiloto(`Oferta postada com sucesso! Próxima busca e postagem em ${s}s (Pausa segura anti-bloqueio)...`);
+          // Grava no histórico persistente (não repete este produto por 24h, salvo oferta boa após 4h)
+          historico[itemParaPostar.id] = {
+            preco: Number(itemParaPostar.preco || 0),
+            desconto: Number(itemParaPostar.desconto || 0),
+            ts: Date.now(),
+          };
+          gravarHistorico(historico);
+          if (enviouAlgum) totalEnviadosSessao += 1;
+
+          // Pausa anti-ban segura (2,5 a 4 min) rodando continuamente o dia inteiro sem parar
+          const esperaSegundos = 150 + Math.floor(Math.random() * 90);
+          for (let s = esperaSegundos; s > 0 && pilotoRef.current; s -= 1) {
+            setStatusPiloto(
+              `✅ Postado (${totalEnviadosSessao} diferente(s) hoje)! Próximo produto inédito em ${s}s (dia inteiro · anti-ban)...`,
+            );
             await sleep(1000);
           }
         } catch (errLoop) {
           console.error("[Piloto] Erro no ciclo:", errLoop);
           setStatusPiloto(`Aviso: ${errLoop?.message || "tentando novamente em 30s..."}`);
-          for (let s = 30; s > 0 && pilotoRef.current; s--) {
+          for (let s = 30; s > 0 && pilotoRef.current; s -= 1) {
             await sleep(1000);
           }
         }
@@ -598,7 +675,7 @@ export default function AfiliadosPage() {
   }
 
   async function salvarAuto(patch) {
-    const proximo = { ...config, ...patch };
+    const proximo = { ...config, ...patch, autoConta: instanciaAtiva };
     setConfig(proximo);
     try {
       await salvarConfigAfiliados(proximo);
