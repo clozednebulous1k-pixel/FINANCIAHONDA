@@ -197,28 +197,45 @@ export default function AfiliadosPage() {
     try {
       window.localStorage.setItem("afiliados_instancia_ativa", nome);
     } catch {}
+    checarUmaInstancia(nome);
+  }
+
+  async function checarUmaInstancia(inst) {
+    if (!inst) return;
+    try {
+      const res = await fetch(`/api/whatsapp/status?conta=${encodeURIComponent(inst)}&somenteEstado=1`, { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && typeof data.connected === "boolean") {
+        setWaStatusPorInstancia((prev) => ({
+          ...prev,
+          [inst]: data.connected,
+        }));
+      }
+    } catch {
+      // mantém último estado conhecido em caso de falha momentânea de rede
+    }
   }
 
   useEffect(() => {
     if (!user) return undefined;
     let ativo = true;
     async function checarWa() {
-      for (const inst of instanciasAfiliados) {
-        try {
-          const res = await fetch(`/api/whatsapp/status?conta=${encodeURIComponent(inst)}`, { cache: "no-store" });
-          const data = await res.json();
-          if (ativo) {
-            setWaStatusPorInstancia((prev) => ({
-              ...prev,
-              [inst]: Boolean(data.connected),
-            }));
+      await Promise.allSettled(
+        instanciasAfiliados.map(async (inst) => {
+          try {
+            const res = await fetch(`/api/whatsapp/status?conta=${encodeURIComponent(inst)}&somenteEstado=1`, { cache: "no-store" });
+            const data = await res.json();
+            if (ativo && res.ok && typeof data.connected === "boolean") {
+              setWaStatusPorInstancia((prev) => ({
+                ...prev,
+                [inst]: data.connected,
+              }));
+            }
+          } catch {
+            // não sobrescreve status conectado se der timeout pontual
           }
-        } catch {
-          if (ativo) {
-            setWaStatusPorInstancia((prev) => ({ ...prev, [inst]: false }));
-          }
-        }
-      }
+        }),
+      );
     }
     checarWa();
     const timer = setInterval(checarWa, 15000);
@@ -1008,14 +1025,29 @@ export default function AfiliadosPage() {
                   </select>
                 </div>
 
-                <div style={{ fontSize: "13px" }}>
-                  {waConectado ? (
+                <div style={{ fontSize: "13px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                  {waStatusPorInstancia[instanciaAtiva] ? (
                     <span style={{ color: "#34d399", fontWeight: "bold" }}>● WhatsApp Pronto para Disparo</span>
                   ) : (
                     <span style={{ color: "#f87171", fontWeight: "bold" }}>
                       ● WhatsApp selecionado está desconectado (<a href="#conexao" onClick={(e) => { e.preventDefault(); setMenu("conexao"); }} style={{ color: "#38bdf8", textDecoration: "underline" }}>Conectar QR</a>)
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => checarUmaInstancia(instanciaAtiva)}
+                    style={{
+                      background: "rgba(255,255,255,0.08)",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      color: "#e2e8f0",
+                      borderRadius: "6px",
+                      padding: "4px 10px",
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    🔄 Atualizar status
+                  </button>
                 </div>
               </div>
 
