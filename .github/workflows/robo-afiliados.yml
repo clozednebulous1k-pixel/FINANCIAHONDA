@@ -1,0 +1,19 @@
+name: Robo Afiliados 24h
+
+on:
+  schedule:
+    # Roda a cada 5 minutos na nuvem do GitHub mesmo com o navegador fechado e PC desligado
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  disparar-ciclo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acionar ciclo do Robo de Afiliados
+        env:
+          AUTO_URL: ${{ secrets.AFILIADOS_AUTO_URL }}
+        run: |
+          TARGET="${AUTO_URL:-https://financiamentodaminhahonda.vercel.app/api/afiliados/auto?trigger=cloud}"
+          echo "Chamando $TARGET"
+          curl -sS -m 55 -X POST "$TARGET" || true

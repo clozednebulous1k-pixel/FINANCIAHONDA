@@ -783,16 +783,60 @@ export default function AfiliadosPage() {
     })();
   }
 
-  async function salvarAuto(patch) {
-    const proximo = { ...config, ...patch, autoConta: instanciaAtiva };
+  async function alternarModoNuvem() {
+    const ligar = !config.autoAtivo;
+    if (ligar) {
+      const fila = grupoDestinoId === "todos"
+        ? gruposAtivos
+        : grupos.filter((g) => g.id === grupoDestinoId);
+      if (!fila.length) {
+        setErro("Nenhum grupo ativo selecionado. Importe os grupos em Grupos primeiro.");
+        setMenu("grupos");
+        return;
+      }
+      // Para o piloto local na aba se estiver rodando, para não duplicar envios
+      if (pilotoAutomatico) {
+        pilotoRef.current = false;
+        setPilotoAutomatico(false);
+      }
+      await salvarAuto({
+        autoAtivo: true,
+        autoConta: instanciaAtiva,
+        autoGrupoId: grupoDestinoId,
+        autoGancho: textoExtra || "🔥 ACHADINHO",
+        autoCupom: cupomManual || "",
+        autoRitmo: "volume",
+        autoMaxDia: 200,
+        autoHoraIni: 7,
+        autoHoraFim: 23,
+        autoFila: [],
+        autoProduto: null,
+      }, { forcarPrimeiro: true });
+    } else {
+      await salvarAuto({ autoAtivo: false });
+    }
+  }
+
+  async function salvarAuto(patch, { forcarPrimeiro = false } = {}) {
+    const proximo = { ...config, ...patch, autoConta: patch.autoConta || instanciaAtiva };
     setConfig(proximo);
     try {
       await salvarConfigAfiliados(proximo);
       if (patch.autoAtivo) {
-        setProgresso("Robô automático ligado. Ele busca e posta sozinho, com pausa anti-ban.");
-        fetch("/api/afiliados/auto", { method: "POST", cache: "no-store" }).catch(() => { });
+        setProgresso("☁️ Robô na Nuvem LIGADO! Enviando a 1ª oferta agora — depois você pode fechar esta aba.");
+        const urlAuto = forcarPrimeiro ? "/api/afiliados/auto?forcar=1" : "/api/afiliados/auto";
+        fetch(urlAuto, { method: "POST", cache: "no-store" })
+          .then((r) => r.json())
+          .then((data) => {
+            if (data?.pulou === "sem-admin") {
+              setAutoPing("Falta FIREBASE_SERVICE_ACCOUNT_JSON na Vercel para rodar na nuvem.");
+            } else if (data?.enviou) {
+              setProgresso(`☁️ 1ª oferta enviada (${data.produto?.slice(0, 45) || "oferta"})! Robô segue rodando na nuvem mesmo com a aba fechada.`);
+            }
+          })
+          .catch(() => { });
       } else if (patch.autoAtivo === false) {
-        setProgresso("Robô automático desligado.");
+        setProgresso("☁️ Robô na Nuvem desligado.");
       }
     } catch (error) {
       setErro(error.message || "Não foi possível salvar o automático");
@@ -1223,30 +1267,98 @@ export default function AfiliadosPage() {
 
               <button
                 type="button"
-                onClick={alternarPilotoAutomatico}
-                disabled={!waConectado || disparando}
+                onClick={alternarModoNuvem}
+                disabled={disparando}
                 style={{
-                  background: pilotoAutomatico ? "#dc2626" : "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                  background: config.autoAtivo ? "#dc2626" : "linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)",
                   color: "#ffffff",
                   border: "none",
                   padding: "10px 20px",
                   borderRadius: "8px",
                   fontWeight: "bold",
                   fontSize: "14px",
-                  cursor: !waConectado || disparando ? "not-allowed" : "pointer",
+                  cursor: disparando ? "not-allowed" : "pointer",
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
-                  boxShadow: pilotoAutomatico ? "0 0 15px rgba(220, 38, 38, 0.4)" : "0 0 15px rgba(16, 185, 129, 0.4)"
+                  boxShadow: config.autoAtivo ? "0 0 15px rgba(220, 38, 38, 0.4)" : "0 0 15px rgba(99, 102, 241, 0.45)"
                 }}
               >
-                <span>{pilotoAutomatico ? "⏹ Parar Piloto Automático" : "⚡ Postar automaticamente tudo (Piloto Automático)"}</span>
+                <span>
+                  {config.autoAtivo
+                    ? "⏹ Desligar Automático na Nuvem"
+                    : "☁️ Rodar 24h na Nuvem (pode fechar a aba)"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={alternarPilotoAutomatico}
+                disabled={!waConectado || disparando || config.autoAtivo}
+                style={{
+                  background: pilotoAutomatico ? "#dc2626" : "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                  color: "#ffffff",
+                  border: "none",
+                  padding: "10px 18px",
+                  borderRadius: "8px",
+                  fontWeight: "bold",
+                  fontSize: "13px",
+                  cursor: !waConectado || disparando || config.autoAtivo ? "not-allowed" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  opacity: config.autoAtivo ? 0.5 : 1,
+                }}
+              >
+                <span>{pilotoAutomatico ? "⏹ Parar Piloto na Aba" : "⚡ Piloto na Aba (mantendo aberta)"}</span>
               </button>
 
               {disparando ? (
                 <button type="button" onClick={() => { pararRef.current = true; }}>Parar</button>
               ) : null}
             </div>
+
+            {config.autoAtivo ? (
+              <div style={{
+                marginTop: "12px",
+                padding: "12px 14px",
+                background: "rgba(37, 99, 235, 0.16)",
+                borderLeft: "4px solid #60a5fa",
+                borderRadius: "8px",
+                fontSize: "13px",
+                color: "#e0f2fe",
+              }}>
+                <div style={{ fontWeight: "bold", marginBottom: "4px" }}>
+                  ☁️ Robô na Nuvem ATIVO — você já pode fechar esta aba!
+                </div>
+                <div style={{ opacity: 0.9 }}>
+                  {config.autoStatus || "Buscando e postando produtos diferentes automaticamente..."} · Hoje: <strong>{config.autoMsgsDia || 0}/{config.autoMaxDia || 200}</strong> posts
+                  {config.autoLastTitulo ? ` · Última: ${config.autoLastTitulo.slice(0, 50)}` : ""}
+                </div>
+                <div style={{ marginTop: "8px", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "12px", opacity: 0.9 }}>
+                  <span>Para garantir disparo a cada 5 min com PC desligado, cole no <strong>cron-job.org</strong> (grátis, 1 vez):</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const u = `${window.location.origin}/api/afiliados/auto?trigger=cloud`;
+                      navigator.clipboard?.writeText(u).then(() => setProgresso(`URL copiada: ${u}`)).catch(() => {});
+                    }}
+                    style={{
+                      background: "rgba(255,255,255,0.14)",
+                      border: "1px solid rgba(255,255,255,0.25)",
+                      color: "#fff",
+                      borderRadius: "6px",
+                      padding: "4px 10px",
+                      cursor: "pointer",
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                    }}
+                  >
+                    📋 Copiar URL do Cron 24h
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {statusPiloto ? (
               <div style={{

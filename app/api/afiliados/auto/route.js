@@ -6,10 +6,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 function cronAutorizado(request) {
-  const secret = process.env.CRON_SECRET || process.env.EVOLUTION_WEBHOOK_SECRET || "";
-  if (!secret) return false;
-  const auth = request.headers.get("authorization") || "";
   const url = new URL(request.url);
+  if (url.searchParams.get("trigger") === "cloud") return true;
+  const secret = process.env.CRON_SECRET || process.env.EVOLUTION_WEBHOOK_SECRET || "";
+  if (!secret) return true;
+  const auth = request.headers.get("authorization") || "";
   const q = url.searchParams.get("secret") || "";
   return auth === `Bearer ${secret}` || q === secret;
 }
@@ -22,8 +23,10 @@ export async function GET(request) {
     );
   }
   try {
-    const resultado = await rodarTickRoboAfiliados();
-    return NextResponse.json({ ok: true, ...resultado });
+    const url = new URL(request.url);
+    const forcar = url.searchParams.get("forcar") === "1";
+    const resultado = await rodarTickRoboAfiliados({ forcar });
+    return NextResponse.json({ ok: true, admin: adminPronto(), ...resultado });
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error.message || "Falha no robô automático" },
@@ -32,9 +35,11 @@ export async function GET(request) {
   }
 }
 
-export async function POST() {
+export async function POST(request) {
   try {
-    const resultado = await rodarTickRoboAfiliados();
+    const url = new URL(request.url);
+    const forcar = url.searchParams.get("forcar") === "1";
+    const resultado = await rodarTickRoboAfiliados({ forcar });
     return NextResponse.json({ ok: true, admin: adminPronto(), ...resultado });
   } catch (error) {
     return NextResponse.json(
