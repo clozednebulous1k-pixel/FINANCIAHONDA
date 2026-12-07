@@ -45,6 +45,7 @@ export default function AfiliadosPage() {
   ]);
   const [instanciaAtiva, setInstanciaAtiva] = useState("afiliados");
   const [waStatusPorInstancia, setWaStatusPorInstancia] = useState({});
+  const [waInfoPorInstancia, setWaInfoPorInstancia] = useState({});
   const [novaInstanciaNome, setNovaInstanciaNome] = useState("");
   const waQualquerConectado = useMemo(() => {
     return Object.values(waStatusPorInstancia).some(Boolean);
@@ -192,6 +193,81 @@ export default function AfiliadosPage() {
     } catch {}
   }
 
+  function nomeRealEvolution(inst) {
+    if (inst === "afiliados") return "afiliados-crm";
+    const suf = inst.startsWith("afiliados-") ? inst.slice("afiliados-".length) : "";
+    if (suf && suf.length <= 5 && !inst.includes("afiliados-crm")) return `afiliados-crm-${suf}`;
+    return inst;
+  }
+
+  function rotuloInstancia(inst, idx) {
+    const info = waInfoPorInstancia[inst];
+    if (info?.numeroFormatado) {
+      const perfil = info.profileName ? ` · ${info.profileName}` : "";
+      return `Conta #${idx + 1} (${info.numeroFormatado}${perfil})`;
+    }
+    if (inst === "afiliados") return "Conta #1 (11 95202-5568)";
+    if (inst === "afiliados-2") return "Conta #2 (11 92603-1750)";
+    if (inst === "afiliados-3" || inst === "afiliados-11929009134") return `Conta #${idx + 1} (11 92900-9134)`;
+    if (inst === "afiliados-11952025568") return `Conta #${idx + 1} (11 95202-5568)`;
+    return `Conta #${idx + 1} (${inst})`;
+  }
+
+  async function sincronizarInstanciasEvolution(ativoCheck = () => true) {
+    try {
+      const res = await fetch("/api/whatsapp/instancias", { cache: "no-store" });
+      const data = await res.json();
+      if (!ativoCheck() || !res.ok || !Array.isArray(data.instancias)) return false;
+
+      const porNome = new Map();
+      for (const item of data.instancias) {
+        if (!item?.instanceName) continue;
+        porNome.set(item.instanceName, item);
+      }
+
+      setInstanciasAfiliados((atuais) => {
+        const lista = [...atuais];
+        const nomesMapeados = new Set(lista.map((i) => nomeRealEvolution(i)));
+        for (const item of data.instancias) {
+          if (item.isHonda) continue;
+          if (!item.connected) continue;
+          if (!lista.includes(item.instanceName) && !nomesMapeados.has(item.instanceName)) {
+            lista.push(item.instanceName);
+            nomesMapeados.add(item.instanceName);
+          }
+        }
+        return lista;
+      });
+
+      setWaStatusPorInstancia((prev) => {
+        const next = { ...prev };
+        for (const inst of instanciasAfiliados) {
+          const evo = porNome.get(inst) || porNome.get(nomeRealEvolution(inst));
+          if (evo) next[inst] = Boolean(evo.connected);
+        }
+        for (const item of data.instancias) {
+          if (!item.isHonda) next[item.instanceName] = Boolean(item.connected);
+        }
+        return next;
+      });
+
+      setWaInfoPorInstancia((prev) => {
+        const next = { ...prev };
+        for (const inst of instanciasAfiliados) {
+          const evo = porNome.get(inst) || porNome.get(nomeRealEvolution(inst));
+          if (evo) next[inst] = evo;
+        }
+        for (const item of data.instancias) {
+          if (!item.isHonda) next[item.instanceName] = item;
+        }
+        return next;
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function selecionarInstancia(nome) {
     setInstanciaAtiva(nome);
     try {
@@ -202,6 +278,7 @@ export default function AfiliadosPage() {
 
   async function checarUmaInstancia(inst) {
     if (!inst) return;
+    await sincronizarInstanciasEvolution();
     try {
       const res = await fetch(`/api/whatsapp/status?conta=${encodeURIComponent(inst)}&somenteEstado=1`, { cache: "no-store" });
       const data = await res.json();
@@ -220,6 +297,8 @@ export default function AfiliadosPage() {
     if (!user) return undefined;
     let ativo = true;
     async function checarWa() {
+      const sincronizou = await sincronizarInstanciasEvolution(() => ativo);
+      if (sincronizou) return;
       await Promise.allSettled(
         instanciasAfiliados.map(async (inst) => {
           try {
@@ -238,11 +317,12 @@ export default function AfiliadosPage() {
       );
     }
     checarWa();
-    const timer = setInterval(checarWa, 15000);
+    const timer = setInterval(checarWa, 12000);
     return () => {
       ativo = false;
       clearInterval(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, instanciasAfiliados]);
 
   useEffect(() => {
@@ -877,15 +957,7 @@ export default function AfiliadosPage() {
                 >
                   {instanciasAfiliados.map((inst, idx) => {
                     const isOnline = Boolean(waStatusPorInstancia[inst]);
-                    const rotulo = inst === "afiliados"
-                      ? "Conta #1 (11 95202-5568)"
-                      : inst === "afiliados-2"
-                        ? "Conta #2 (11 92603-1750)"
-                        : (inst === "afiliados-3" || inst === "afiliados-11929009134")
-                          ? `Conta #${idx + 1} (11 92900-9134)`
-                          : inst === "afiliados-11952025568"
-                            ? `Conta #${idx + 1} (11 95202-5568)`
-                            : `Conta #${idx + 1} (${inst})`;
+                    const rotulo = rotuloInstancia(inst, idx);
                     return (
                       <option key={inst} value={inst}>
                         {isOnline ? "🟢 Conectado" : "⚪ Desconectado"} - {rotulo}
@@ -893,6 +965,21 @@ export default function AfiliadosPage() {
                     );
                   })}
                 </select>
+                <button
+                  type="button"
+                  onClick={() => checarUmaInstancia(instanciaAtiva)}
+                  style={{
+                    background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(255,255,255,0.18)",
+                    color: "#e2e8f0",
+                    borderRadius: "8px",
+                    padding: "9px 12px",
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  🔄 Atualizar
+                </button>
                 <button
                   type="button"
                   className="btn-chamar"
@@ -1007,15 +1094,7 @@ export default function AfiliadosPage() {
                   >
                     {instanciasAfiliados.map((inst, idx) => {
                       const isOnline = Boolean(waStatusPorInstancia[inst]);
-                      const rotulo = inst === "afiliados"
-                        ? "Conta #1 (11 95202-5568)"
-                        : inst === "afiliados-2"
-                          ? "Conta #2 (11 92603-1750)"
-                          : (inst === "afiliados-3" || inst === "afiliados-11929009134")
-                            ? `Conta #${idx + 1} (11 92900-9134)`
-                            : inst === "afiliados-11952025568"
-                              ? `Conta #${idx + 1} (11 95202-5568)`
-                              : `Conta #${idx + 1} (${inst})`;
+                      const rotulo = rotuloInstancia(inst, idx);
                       return (
                         <option key={inst} value={inst}>
                           {isOnline ? "🟢 Conectado" : "⚪ Desconectado"} - {rotulo}
@@ -1337,17 +1416,7 @@ export default function AfiliadosPage() {
                       }}
                     >
                       <span>{isOnline ? "🟢" : "⚪"}</span>
-                      <span>
-                        {inst === "afiliados"
-                          ? "Conta #1 (11 95202-5568)"
-                          : inst === "afiliados-2"
-                            ? "Conta #2 (11 92603-1750)"
-                            : (inst === "afiliados-3" || inst === "afiliados-11929009134")
-                              ? `Conta #${idx + 1} (11 92900-9134)`
-                              : inst === "afiliados-11952025568"
-                                ? `Conta #${idx + 1} (11 95202-5568)`
-                                : `Conta #${idx + 1} (${inst})`}
-                      </span>
+                      <span>{rotuloInstancia(inst, idx)}</span>
                       {isAtiva ? <small style={{ color: "#00a884" }}>[Ativa para envio]</small> : null}
                     </button>
                     {inst !== "afiliados" && (

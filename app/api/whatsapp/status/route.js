@@ -6,6 +6,7 @@ import {
   evolutionConfigurado,
   garantirInstancia,
   healthCheck,
+  listarInstanciasNormalizadas,
   obterQr,
 } from "../../../../lib/evolution";
 
@@ -17,9 +18,9 @@ const WEBHOOK_URL =
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
-  const raw = searchParams.get("conta");
+  const raw = String(searchParams.get("conta") || "").trim();
   const somenteEstado = searchParams.get("somenteEstado") === "1";
-  const conta = raw && (raw.startsWith("afiliados") || raw === "agencia") ? raw : "honda";
+  const conta = raw && /^[a-zA-Z0-9_-]{2,64}$/.test(raw) ? raw : "honda";
   const cfg = contaWhatsapp(conta);
 
   if (!evolutionConfigurado()) {
@@ -32,7 +33,14 @@ export async function GET(request) {
   if (somenteEstado) {
     try {
       const estado = await estadoConexao(conta);
-      const state = estado?.instance?.state || estado?.state || "close";
+      const state = String(
+        estado?.instance?.state ||
+        estado?.state ||
+        estado?.instance?.status ||
+        estado?.status ||
+        estado?.connectionStatus ||
+        "close",
+      ).toLowerCase();
       const connected = state === "open" || state === "connected";
       return NextResponse.json({
         ok: true,
@@ -46,6 +54,27 @@ export async function GET(request) {
         titulo: cfg.titulo,
       });
     } catch (error) {
+      // Fallback: confere em fetchInstances antes de assumir desconectado
+      try {
+        const todas = await listarInstanciasNormalizadas();
+        const achou = todas.find((i) => i.instanceName === cfg.instance || i.instanceName === conta);
+        if (achou) {
+          return NextResponse.json({
+            ok: true,
+            online: true,
+            conta,
+            instance: achou.instanceName,
+            connected: achou.connected,
+            state: achou.state,
+            numero: achou.ownerDigits || cfg.numero,
+            numeroFormatado: achou.numeroFormatado || cfg.formato,
+            profileName: achou.profileName,
+            titulo: cfg.titulo,
+          });
+        }
+      } catch {
+        // segue para tratamento abaixo
+      }
       if (error.status === 404 || /not found|não encontrada/i.test(String(error.message || ""))) {
         return NextResponse.json({
           ok: true,
