@@ -54,8 +54,8 @@ export default function AfiliadosPage() {
   const [erro, setErro] = useState("");
   const [grupos, setGrupos] = useState([]);
   const [config, setConfig] = useState({
-    meliAffiliateId: "",
-    meliAffiliateWord: "",
+    meliAffiliateId: "65131013",
+    meliAffiliateWord: "fernandoribeirosilva2010",
     shopeeAffiliateId: "",
     autoAtivo: false,
     autoRitmo: "volume",
@@ -113,10 +113,12 @@ export default function AfiliadosPage() {
     if (!user) return undefined;
     const a = ouvirGruposAfiliados(setGrupos, () => setErro("Sem permissão nos grupos. Publique as regras novas do Firebase."));
     const b = ouvirConfigAfiliados((dados) => {
+      const toolSalvo = dados?.meliAffiliateId || "";
+      const wordSalvo = dados?.meliAffiliateWord || "";
       setConfig((atual) => ({
         ...atual,
-        meliAffiliateId: dados?.meliAffiliateId || "",
-        meliAffiliateWord: dados?.meliAffiliateWord || "",
+        meliAffiliateId: !toolSalvo || toolSalvo === "62300245" ? "65131013" : toolSalvo,
+        meliAffiliateWord: !wordSalvo || wordSalvo === "bbhgadcfe38621" ? "fernandoribeirosilva2010" : wordSalvo,
         shopeeAffiliateId: dados?.shopeeAffiliateId || "",
         autoAtivo: Boolean(dados?.autoAtivo),
         autoRitmo: dados?.autoRitmo || "volume",
@@ -655,8 +657,8 @@ export default function AfiliadosPage() {
               promo: "1",
               robo: "1",
               lote: String(loteBusca),
-              meli: config.meliAffiliateId || "62300245",
-              meliWord: config.meliAffiliateWord || "bbhgadcfe38621",
+              meli: config.meliAffiliateId || "65131013",
+              meliWord: config.meliAffiliateWord || "fernandoribeirosilva2010",
               shopee: config.shopeeAffiliateId || "",
             });
             const resBusca = await fetch(`/api/afiliados/produtos?${params}`, { cache: "no-store" });
@@ -1165,6 +1167,10 @@ export default function AfiliadosPage() {
 
             <p className="aff-resumo">
               {escolhidos.length} achadinho(s) · {grupoDestinoId === "todos" ? `${gruposAtivos.length} grupo(s) ativo(s)` : `Grupo selecionado: ${grupos.find((g) => g.id === grupoDestinoId)?.nome || "1 grupo"}`}
+              {" · "}
+              <strong style={{ color: "#34d399" }}>
+                Afiliado ML: {config.meliAffiliateId || "65131013"} ({config.meliAffiliateWord || "fernandoribeirosilva2010"})
+              </strong>
             </p>
             <textarea
               className="aff-texto"
@@ -1506,7 +1512,7 @@ export default function AfiliadosPage() {
                       setConfig({ ...config, meliAffiliateId: valor });
                     }
                   }}
-                  placeholder="62300245 ou cole o link inteiro do ML"
+                  placeholder="65131013 ou cole o link inteiro do ML"
                 />
               </label>
               <label>
@@ -1514,7 +1520,7 @@ export default function AfiliadosPage() {
                 <input
                   value={config.meliAffiliateWord}
                   onChange={(e) => setConfig({ ...config, meliAffiliateWord: e.target.value })}
-                  placeholder="bbhgadcfe38621"
+                  placeholder="fernandoribeirosilva2010"
                 />
               </label>
               <label>
